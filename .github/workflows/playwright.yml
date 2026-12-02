@@ -1,0 +1,59 @@
+name: Playwright Tests
+on:
+  push:
+    branches: [ main, develop ]
+  workflow_dispatch:
+    
+jobs:
+  test-execution:
+    environment: ${{ github.ref_name == 'main' && 'main' || 'develop' }}
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    env:
+      BASE_URL: ${{ vars.BASE_URL }}
+      USER_EMAIL: ${{ secrets.USER_EMAIL }}
+      USER_PASSWORD: ${{ secrets.USER_PASSWORD }}
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20
+        cache: npm
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Install Playwright Browsers
+      run: npx playwright install --with-deps
+    
+    - name: Generate spec files
+      run: npx bddgen
+
+    - name: Run tests (develop)
+      if: github.ref_name == 'develop'
+      run: npx playwright test --grep=@smoke
+
+    - name: Run tests (regression)
+      if: github.ref_name == 'main'
+      run: npx playwright test
+
+    - name: Upload report
+      uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() }}
+      with:
+        name: playwright-report
+        path: playwright-report/
+        retention-days: 30
+    
+    - name: Upload traces
+      uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() }}
+      with:
+        name: playwright-traces
+        path: test-results/
+        if-no-files-found: ignore
+        retention-days: 30
